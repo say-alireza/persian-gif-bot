@@ -19,6 +19,7 @@ import {
   setAdminSession,
 } from '../db/admins';
 import { sendReviewMessage } from './review';
+import { getBotStats, getTopZeroResultQueries } from '../db/users';
 
 function args(ctx: Context): string {
   return String(ctx.match ?? '').trim();
@@ -346,4 +347,30 @@ export async function handleAdminCallback(ctx: Context, env: Env): Promise<void>
     await ctx.editMessageText(text, { reply_markup: kb, parse_mode: 'Markdown' });
     return;
   }
+}
+
+
+/** /stats — admin-only usage statistics. */
+export async function handleStats(ctx: Context, env: Env): Promise<void> {
+  if (!ctx.from || !(await isUserAdmin(env, ctx.from.id))) return;
+  const s = await getBotStats(env.DB);
+  const zero = await getTopZeroResultQueries(env.DB, 10);
+  const lines = [
+    '📊 آمار ربات گیف فارسی',
+    '',
+    `👥 کل کاربرهای ثبت‌شده: ${s.total_users}`,
+    `🆕 جدید: امروز ${s.new_24h} | ۷ روز ${s.new_7d} | ۳۰ روز ${s.new_30d}`,
+    `🟢 فعال: ۲۴ ساعت ${s.active_24h} | ۷ روز ${s.active_7d} | ۳۰ روز ${s.active_30d}`,
+    `🚫 بلاک‌کرده‌ها: ${s.blocked_users}`,
+    '',
+    `🎞 گیف‌ها: ${s.total_gifs} (فعال ${s.active_gifs}، در انتظار ${s.pending_gifs})`,
+    `👁 مجموع ارسال/بازدید: ${s.total_views}`,
+    `🔎 جست‌وجو: ۲۴ ساعت ${s.searches_24h} | ۷ روز ${s.searches_7d}`,
+    `❌ بدون نتیجه در ۷ روز: ${s.zero_result_7d}`,
+  ];
+  if (zero.length > 0) {
+    lines.push('', 'پر تکرارترین جست‌وجوهای بدون نتیجه (۳۰ روز):');
+    for (const z of zero) lines.push(`• ${z.normalized_query} — ${z.n}`);
+  }
+  await ctx.reply(lines.join('\n'));
 }

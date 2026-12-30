@@ -2,6 +2,7 @@ import { Context } from 'grammy';
 import { InlineQueryResultCachedMpeg4Gif } from 'grammy/types';
 import { Env } from '../types/env';
 import { searchGifs } from '../db/queries';
+import { logSearch } from '../db/users';
 
 const PAGE_SIZE = 50;
 
@@ -16,6 +17,16 @@ export async function handleInlineQuery(ctx: Context, env: Env): Promise<void> {
   const offset = Number.isSafeInteger(parsedOffset) && parsedOffset >= 0 ? parsedOffset : 0;
 
   const gifs = await searchGifs(env.DB, query, PAGE_SIZE, offset);
+
+  // Log first-page searches for zero-result analysis (result_count is capped
+  // at PAGE_SIZE; 0 is exact, which is what the analysis needs).
+  if (offset === 0 && query.trim()) {
+    try {
+      await logSearch(env.DB, ctx.from?.id ?? null, query, gifs.length);
+    } catch (err) {
+      console.error('logSearch failed:', err);
+    }
+  }
 
   const results: InlineQueryResultCachedMpeg4Gif[] = gifs.map((gif) => ({
     type: 'mpeg4_gif',
